@@ -59,7 +59,7 @@ export default function PushupCounter() {
       return;
     }
     
-    setFeedback('Good Form'); // Initial feedback once loaded
+    setFeedback('Position your full body (side view)'); // Initial feedback
 
     // --- MediaPipe Pose Setup (using window.Pose) ---
     const pose = new window.Pose({
@@ -93,37 +93,62 @@ export default function PushupCounter() {
       try {
         const landmarks = results.poseLandmarks;
         
-        // Assuming left side facing camera
-        const shoulder = landmarks[11]; // LEFT_SHOULDER
-        const elbow = landmarks[13];    // LEFT_ELBOW
-        const wrist = landmarks[15];    // LEFT_WRIST
-        const hip = landmarks[23];      // LEFT_HIP
-        const knee = landmarks[25];     // LEFT_KNEE
+        // =================================================================
+        // 1. VISIBILITY CHECK (CHANGED TO RIGHT SIDE)
+        // =================================================================
+        // This stops the silent errors.
+        if (!landmarks || !landmarks[12] || !landmarks[14] || !landmarks[16] || !landmarks[24] || !landmarks[26]) {
+            setFeedback('Position your full body (side view)');
+            return;
+        }
+
+        // --- CHANGED to RIGHT side landmarks ---
+        const shoulder = landmarks[12]; // RIGHT_SHOULDER
+        const elbow = landmarks[14];    // RIGHT_ELBOW
+        const wrist = landmarks[16];    // RIGHT_WRIST
+        const hip = landmarks[24];      // RIGHT_HIP
+        const knee = landmarks[26];     // RIGHT_KNEE
+
+        // Check visibility of all landmarks
+        if (shoulder.visibility < 0.5 || elbow.visibility < 0.5 || wrist.visibility < 0.5 || hip.visibility < 0.5 || knee.visibility < 0.5) {
+            setFeedback('Position your full body (side view)');
+            return;
+        }
 
         // Calculate angles
         const elbowAngle = calculateAngle(shoulder, elbow, wrist);
-        const backAngle = calculateAngle(shoulder, hip, knee);
+        const bodyAngle = calculateAngle(shoulder, hip, knee); // Was 'backAngle'
+
+        // =================================================================
+        // 2. ADDED STRICTER FORM CHECK
+        // =================================================================
+        // We add a 'shoulderAngle' check to ensure you're in a plank.
+        const shoulderAngle = calculateAngle(elbow, shoulder, hip);
 
         // --- Form Validation ---
-        if (backAngle > 160) {
+        // Both body and shoulder must be straight
+        if (bodyAngle > 160 && shoulderAngle > 150) {
           setFeedback('Good Form');
 
           // --- Counter Logic ---
           if (elbowAngle < 90) { // "Down" state
             state.current = 'down';
           }
-          if (elbowAngle > 160 && state.current === 'down') { // "Up" state
+          // Check if state was "down" and you are now "up"
+          if (elbowAngle > 160 && state.current === 'down') {
             state.current = 'up';
             repCounter.current += 1;
             setReps(repCounter.current); // Update React state for UI
           }
 
-        } else {
+        } else if (bodyAngle <= 160) {
           setFeedback('Bad Form: Straighten Back');
+        } else if (shoulderAngle <= 150) {
+            setFeedback('Bad Form: Push Shoulders Back');
         }
 
       } catch (err) {
-        // Handle cases where landmarks are not visible
+         // Catch any other unexpected errors
       }
     });
 
